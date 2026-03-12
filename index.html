@@ -1,0 +1,414 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>WeatherSync — Live Forecast</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;1,300&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0b0f1a;
+      --surface:   #111827;
+      --border:    #1e2d45;
+      --accent:    #38bdf8;
+      --accent2:   #818cf8;
+      --warn:      #f87171;
+      --text:      #e2e8f0;
+      --muted:     #64748b;
+      --radius:    18px;
+    }
+
+    body {
+      font-family: 'DM Mono', monospace;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 20px 60px;
+      background-image:
+        radial-gradient(ellipse 60% 40% at 20% 10%, #0e2240 0%, transparent 60%),
+        radial-gradient(ellipse 50% 35% at 80% 80%, #1a103a 0%, transparent 60%);
+    }
+
+    /* ── Header ────────────────────────────────────── */
+    header {
+      text-align: center;
+      margin-bottom: 52px;
+      animation: fadeDown .6s ease both;
+    }
+    header .eyebrow {
+      font-size: 11px;
+      letter-spacing: .25em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+    header h1 {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: clamp(2rem, 6vw, 3.4rem);
+      letter-spacing: -.02em;
+      background: linear-gradient(120deg, #e2e8f0 30%, var(--accent));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1.1;
+    }
+    header p {
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    /* ── Refresh button ─────────────────────────────── */
+    #refreshBtn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 40px;
+      padding: 10px 22px;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--accent);
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      letter-spacing: .1em;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background .2s, border-color .2s, transform .15s;
+      animation: fadeDown .7s ease both;
+    }
+    #refreshBtn:hover { background: #162035; border-color: var(--accent); transform: translateY(-1px); }
+    #refreshBtn:active { transform: scale(.97); }
+    #refreshBtn svg { width: 14px; height: 14px; }
+
+    /* ── Cards grid ─────────────────────────────────── */
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 24px;
+      width: 100%;
+      max-width: 980px;
+    }
+
+    /* ── Skeleton / Loading card ────────────────────── */
+    .card-skeleton {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      height: 260px;
+      overflow: hidden;
+      position: relative;
+    }
+    .card-skeleton::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 30%, #1c2d46 50%, transparent 70%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+    }
+    @keyframes shimmer {
+      from { background-position: -200% 0; }
+      to   { background-position:  200% 0; }
+    }
+
+    /* ── Weather card ───────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 28px 24px;
+      position: relative;
+      overflow: hidden;
+      animation: cardIn .45s ease both;
+      transition: transform .2s, box-shadow .2s;
+    }
+    .card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 20px 50px -10px rgba(0,0,0,.5);
+    }
+    /* accent line at top */
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      opacity: .7;
+    }
+    .card:nth-child(2)::before { background: linear-gradient(90deg, #34d399, #38bdf8); }
+    .card:nth-child(3)::before { background: linear-gradient(90deg, #f472b6, #818cf8); }
+
+    /* decorative circle */
+    .card .deco {
+      position: absolute;
+      width: 160px; height: 160px;
+      border-radius: 50%;
+      top: -40px; right: -40px;
+      opacity: .05;
+      background: radial-gradient(circle, white, transparent);
+      pointer-events: none;
+    }
+
+    .card .city-name {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 1.15rem;
+      letter-spacing: -.01em;
+      margin-bottom: 4px;
+    }
+    .card .country {
+      font-size: 11px;
+      letter-spacing: .15em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .card .emoji {
+      font-size: 3.5rem;
+      margin: 20px 0 14px;
+      display: block;
+      line-height: 1;
+      filter: drop-shadow(0 4px 12px rgba(56,189,248,.25));
+    }
+
+    .card .temp {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 2.8rem;
+      letter-spacing: -.03em;
+      color: #fff;
+    }
+    .card .unit {
+      font-size: 1.1rem;
+      color: var(--muted);
+      margin-left: 2px;
+    }
+
+    .card .condition {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: .04em;
+    }
+
+    .card .meta {
+      display: flex;
+      gap: 16px;
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .card .meta span { display: flex; align-items: center; gap: 5px; }
+    .card .meta b { color: var(--text); font-weight: 400; }
+
+    /* ── Error card ─────────────────────────────────── */
+    .card-error {
+      background: #1a0f0f;
+      border: 1px solid #3b1414;
+      border-radius: var(--radius);
+      padding: 32px 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      text-align: center;
+      animation: cardIn .45s ease both;
+      color: var(--warn);
+    }
+    .card-error .err-icon { font-size: 2rem; }
+    .card-error .err-city { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 1rem; color: var(--text); }
+    .card-error .err-msg  { font-size: 12px; color: #9b7070; line-height: 1.5; }
+
+    /* ── Spinner (global loading) ───────────────────── */
+    #spinner {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      margin: 60px 0;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: .1em;
+    }
+    #spinner .ring {
+      width: 42px; height: 42px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+
+    /* ── Timestamp ──────────────────────────────────── */
+    #ts {
+      margin-top: 36px;
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: .08em;
+      animation: fadeUp .5s ease both;
+    }
+
+    /* ── Keyframes ──────────────────────────────────── */
+    @keyframes fadeDown { from { opacity:0; transform:translateY(-18px); } to { opacity:1; transform:none; } }
+    @keyframes fadeUp   { from { opacity:0; transform:translateY( 12px); } to { opacity:1; transform:none; } }
+    @keyframes cardIn   { from { opacity:0; transform:scale(.96) translateY(14px); } to { opacity:1; transform:none; } }
+    @keyframes spin     { to { transform:rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<header>
+  <p class="eyebrow">Live · Open-Meteo API</p>
+  <h1>WeatherSync</h1>
+  <p>Three cities. One Promise.all.</p>
+</header>
+
+<button id="refreshBtn" onclick="fetchAllCities()">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/>
+  </svg>
+  REFRESH DATA
+</button>
+
+<div id="spinner">
+  <div class="ring"></div>
+  FETCHING WEATHER…
+</div>
+
+<div id="grid"></div>
+<p id="ts"></p>
+
+<script>
+  // ── City definitions ─────────────────────────────────────────────────────
+  const CITIES = [
+    { name: "New York",  country: "US", lat: 40.7128,  lon: -74.0060,  tz: "America/New_York"  },
+    { name: "Tokyo",     country: "JP", lat: 35.6762,  lon:  139.6503, tz: "Asia/Tokyo"         },
+    { name: "London",    country: "GB", lat: 51.5074,  lon:   -0.1278, tz: "Europe/London"      },
+  ];
+
+  // ── WMO code → { label, emoji } ─────────────────────────────────────────
+  function describeWMO(code) {
+    const map = {
+      0:  ["Clear sky",            "☀️"],
+      1:  ["Mainly clear",         "🌤️"],
+      2:  ["Partly cloudy",        "⛅"],
+      3:  ["Overcast",             "☁️"],
+      45: ["Foggy",                "🌫️"],
+      48: ["Icy fog",              "🌫️"],
+      51: ["Light drizzle",        "🌦️"],
+      53: ["Moderate drizzle",     "🌦️"],
+      55: ["Dense drizzle",        "🌧️"],
+      61: ["Slight rain",          "🌧️"],
+      63: ["Moderate rain",        "🌧️"],
+      65: ["Heavy rain",           "🌧️"],
+      71: ["Slight snow",          "🌨️"],
+      73: ["Moderate snow",        "❄️"],
+      75: ["Heavy snow",           "❄️"],
+      77: ["Snow grains",          "🌨️"],
+      80: ["Slight showers",       "🌦️"],
+      81: ["Moderate showers",     "🌧️"],
+      82: ["Violent showers",      "⛈️"],
+      85: ["Snow showers",         "🌨️"],
+      86: ["Heavy snow showers",   "❄️"],
+      95: ["Thunderstorm",         "⛈️"],
+      96: ["Thunderstorm + hail",  "⛈️"],
+      99: ["Thunderstorm + hail",  "⛈️"],
+    };
+    return map[code] ?? ["Unknown", "🌡️"];
+  }
+
+  // ── Fetch one city ───────────────────────────────────────────────────────
+  async function fetchCity(city) {
+    const url = `https://api.open-meteo.com/v1/forecast`
+      + `?latitude=${city.lat}&longitude=${city.lon}`
+      + `&current=temperature_2m,apparent_temperature,weathercode,windspeed_10m,relative_humidity_2m`
+      + `&timezone=${encodeURIComponent(city.tz)}`;
+
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const c = data.current;
+    return {
+      ...city,
+      temp:      Math.round(c.temperature_2m),
+      feels:     Math.round(c.apparent_temperature),
+      wmo:       c.weathercode,
+      wind:      Math.round(c.windspeed_10m),
+      humidity:  c.relative_humidity_2m,
+    };
+  }
+
+  // ── Render helpers ───────────────────────────────────────────────────────
+  function makeSkeletons() {
+    return CITIES.map(() => `<div class="card-skeleton"></div>`).join('');
+  }
+
+  function makeCard(d, i) {
+    const [label, emoji] = describeWMO(d.wmo);
+    return `
+      <div class="card" style="animation-delay:${i * .08}s">
+        <div class="deco"></div>
+        <div class="city-name">${d.name}</div>
+        <div class="country">${d.country}</div>
+        <span class="emoji">${emoji}</span>
+        <div>
+          <span class="temp">${d.temp}</span><span class="unit">°C</span>
+        </div>
+        <div class="condition">${label}</div>
+        <div class="meta">
+          <span>💧 <b>${d.humidity}%</b> humidity</span>
+          <span>💨 <b>${d.wind} km/h</b> wind</span>
+          <span>🌡️ feels <b>${d.feels}°</b></span>
+        </div>
+      </div>`;
+  }
+
+  function makeErrorCard(city, err, i) {
+    return `
+      <div class="card-error" style="animation-delay:${i * .08}s">
+        <div class="err-icon">⚠️</div>
+        <div class="err-city">${city.name}</div>
+        <div class="err-msg">${err.message || 'Failed to load weather data.'}</div>
+      </div>`;
+  }
+
+  // ── Main fetch ───────────────────────────────────────────────────────────
+  async function fetchAllCities() {
+    const grid    = document.getElementById('grid');
+    const spinner = document.getElementById('spinner');
+    const ts      = document.getElementById('ts');
+
+    // Show skeletons + spinner
+    grid.innerHTML = makeSkeletons();
+    spinner.style.display = 'flex';
+    ts.textContent = '';
+
+    // Promise.all — all 3 cities fire simultaneously
+    const results = await Promise.allSettled(CITIES.map(fetchCity));
+
+    // Render results
+    spinner.style.display = 'none';
+    grid.innerHTML = results
+      .map((r, i) =>
+        r.status === 'fulfilled'
+          ? makeCard(r.value, i)
+          : makeErrorCard(CITIES[i], r.reason, i)
+      )
+      .join('');
+
+    ts.textContent = `↻ Last updated: ${new Date().toLocaleTimeString()}`;
+  }
+
+  // ── Boot ─────────────────────────────────────────────────────────────────
+  fetchAllCities();
+</script>
+</body>
+</html>
